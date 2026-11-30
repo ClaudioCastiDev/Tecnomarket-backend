@@ -25,6 +25,45 @@ spring:
     template:
       mandatory: true
 
+  
+  # --- Cliente Kafka: consume el inventario y publica el ciclo de vida del pedido ---
+  kafka:
+    # Los 3 brokers del clúster. Basta con que uno responda para descubrir a los demás.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9093,localhost:9094}
+    consumer:
+      # Se recibe el JSON como texto y se convierte en el listener (igual que con RabbitMQ):
+      # un JSON malformado no rompe el contenedor, llega como String y se envía al DLT.
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Un consumer group nuevo empieza a leer desde el inicio del tópico (no se pierde historial).
+      auto-offset-reset: earliest
+      # El offset NO se confirma solo cada cierto tiempo: lo confirma el contenedor después de
+      # procesar cada mensaje (ack-mode record). Equivale al ACK manual de RabbitMQ.
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+      # 3 consumidores en el grupo, uno por partición del tópico: procesan en paralelo y el
+      # orden por key (producto) se mantiene dentro de cada partición.
+      concurrency: 3
+    producer:
+      # key = pedidoId (texto); value = PedidoEvento en JSON (Jackson 3)
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      # acks=all + min.insync.replicas=2 del tópico: el evento queda en al menos 2 brokers.
+      acks: all
+      batch-size: 16384
+      compression-type: lz4
+      properties:
+        # Idempotencia: un reintento por error de red no duplica el evento en el broker.
+        enable.idempotence: true
+        linger.ms: 5
+        # Si Kafka está caído, send() no bloquea más de 3 s la petición HTTP ni el listener.
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+        # Sin headers con el nombre de la clase Java: cada consumidor usa su propio DTO.
+        spring.json.add.type.headers: false
+
 server:
   port: 8081
 
@@ -48,6 +87,22 @@ tecnomarket:
       stock: pedido.stock          # -> q.stock (productos descuenta stock)
       ticket: pedido.ticket        # -> q.ticket (mensajería genera el ticket)
       pedido-creado: pedido.creado # -> q.notificaciones (mensajería notifica)
+
+# Nombres de Kafka: los MISMOS que declara Tecnomarket-kafka-admin (dueño de los tópicos).
+  kafka:
+    topics:
+      pedidos: tecnomarket.pedidos.eventos         # productor: este servicio. Key: pedidoId
+      inventario: tecnomarket.inventario.eventos   # consumidor: este servicio (lo produce productos)
+    consumer-groups:
+      # Grupo de pedidos sobre el tópico de inventario. Mensajería usa otro grupo y recibe
+      # los mismos eventos de forma independiente.
+      estado: pedidos-estado
+    dlt:
+      sufijo: .DLT                                 # tecnomarket.inventario.eventos.DLT
+    reintentos:
+      # Errores técnicos (ej. BD caída): reintentos antes de enviar el mensaje al DLT
+      maximo: 2
+      espera-ms: 1000
 
 # --- Actuator: solo health ---
 management:

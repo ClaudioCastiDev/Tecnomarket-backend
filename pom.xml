@@ -47,6 +47,12 @@
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
 
+        <!-- Streaming de eventos: consume el inventario y publica el ciclo de vida del pedido en Kafka -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
+        </dependency>
+
         <!-- BD en la nube (RDS MySQL) -->
         <dependency>
             <groupId>com.mysql</groupId>

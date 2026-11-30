@@ -1,7 +1,9 @@
 package cl.duoc.pedidos360_backend.controller;
 
 import cl.duoc.pedidos360_backend.messaging.event.PedidoCreadoEvent;
+import cl.duoc.pedidos360_backend.messaging.event.PedidoEvento;
 import cl.duoc.pedidos360_backend.messaging.producer.PedidoEventPublisher;
+import cl.duoc.pedidos360_backend.messaging.producer.PedidoKafkaPublisher;
 import cl.duoc.pedidos360_backend.model.Pedido;
 import cl.duoc.pedidos360_backend.repository.PedidoRepository;
 import org.junit.jupiter.api.Test;
@@ -58,6 +60,9 @@ class PedidoSecurityTest {
     @MockitoBean
     private PedidoEventPublisher publisher;
 
+    @MockitoBean
+    private PedidoKafkaPublisher kafkaPublisher;
+
     @Test
     void sinToken_devuelve401ConCuerpoJson() throws Exception {
         mvc.perform(get("/api/pedidos"))
@@ -98,9 +103,13 @@ class PedidoSecurityTest {
                 .andExpect(jsonPath("$.clienteSub").value("user"));
 
         // Se publicó un evento "pedido creado" con los datos del pedido guardado.
-        verify(publisher).publicarPedidoCreado(argThat((PedidoCreadoEvent e) ->
-                e.pedidoId() != null && "Notebook".equals(e.producto()) && e.cantidad() == 2
+        verify(publisher).publicarPedidoCreado(argThat(
+                (PedidoCreadoEvent e) -> e.pedidoId() != null && "Notebook".equals(e.producto()) && e.cantidad() == 2
                         && "user".equals(e.clienteSub())));
+
+        // Y el evento PEDIDO_CREADO en Kafka.
+        verify(kafkaPublisher).publicar(argThat(
+                (PedidoEvento e) -> e.tipo() == PedidoEvento.Tipo.PEDIDO_CREADO && "Notebook".equals(e.producto())));
     }
 
     @Test
@@ -112,6 +121,8 @@ class PedidoSecurityTest {
 
         // Un pedido inválido no se guarda, así que tampoco se publica.
         verify(publisher, never()).publicarPedidoCreado(any());
+
+        verify(kafkaPublisher, never()).publicar(any());
     }
 
     @Test

@@ -15,6 +15,13 @@ public class Pedido {
 
     public static final String ESTADO_PENDIENTE = "PENDIENTE";
 
+    /** Productos descontó el stock (evento STOCK_DESCONTADO de Kafka). */
+    public static final String ESTADO_CONFIRMADO = "CONFIRMADO";
+    /** Productos no pudo descontar el stock (evento STOCK_RECHAZADO de Kafka). */
+    public static final String ESTADO_RECHAZADO = "RECHAZADO";
+
+    private static final int LARGO_MOTIVO = 255;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,6 +41,13 @@ public class Pedido {
 
     @Column(nullable = false)
     private LocalDateTime fecha;
+
+    /**
+     * Por qué se rechazó el pedido (null si no fue rechazado). Columna nueva y
+     * opcional.
+     */
+    @Column(length = LARGO_MOTIVO)
+    private String motivo;
 
     protected Pedido() {
         // requerido por JPA
@@ -69,5 +83,27 @@ public class Pedido {
 
     public LocalDateTime getFecha() {
         return fecha;
+    }
+
+    public String getMotivo() {
+        return motivo;
+    }
+
+    /**
+     * Solo un pedido PENDIENTE puede cambiar de estado con el resultado del
+     * inventario.
+     */
+    public boolean isPendiente() {
+        return ESTADO_PENDIENTE.equals(estado);
+    }
+
+    public void confirmar() {
+        this.estado = ESTADO_CONFIRMADO;
+        this.motivo = null;
+    }
+
+    public void rechazar(String motivo) {
+        this.estado = ESTADO_RECHAZADO;
+        this.motivo = motivo == null || motivo.length() <= LARGO_MOTIVO ? motivo : motivo.substring(0, LARGO_MOTIVO);
     }
 }
