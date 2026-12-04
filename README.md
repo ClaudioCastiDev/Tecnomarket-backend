@@ -187,4 +187,3 @@ Rutas de este servicio en el gateway: `GET` y `POST /api/pedidos`, `GET` y `DELE
 ## Autores
 
 Claudio Castillo · [GitHub](https://github.com/ClaudioCastiDev) · [LinkedIn](https://www.linkedin.com/in/claudiocastillo-)
-Santiago Lopez
