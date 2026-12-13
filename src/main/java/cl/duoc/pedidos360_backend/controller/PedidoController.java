@@ -6,6 +6,7 @@ import cl.duoc.pedidos360_backend.repository.PedidoRepository;
 import cl.duoc.pedidos360_backend.service.PedidoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,11 +21,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-/**
- * La autorización (scopes y roles) se define en SecurityConfig:
- * GET -> scope pedidos-read | POST -> scope pedidos-write | DELETE -> rol
- * ADMIN.
- */
 @RestController
 @RequestMapping("/api/pedidos")
 public class PedidoController {
@@ -38,13 +34,15 @@ public class PedidoController {
     }
 
     @GetMapping
-    public List<PedidoResponse> listar() {
-        return repository.findAll().stream().map(PedidoResponse::from).toList();
+    public List<PedidoResponse> listar(Authentication auth) {
+        var pedidos = esAdmin(auth) ? repository.findAll() : repository.findByClienteSub(auth.getName());
+        return pedidos.stream().map(PedidoResponse::from).toList();
     }
 
     @GetMapping("/{id}")
-    public PedidoResponse obtener(@PathVariable Long id) {
+    public PedidoResponse obtener(@PathVariable Long id, Authentication auth) {
         return repository.findById(id)
+                .filter(p -> esAdmin(auth) || p.getClienteSub().equals(auth.getName()))
                 .map(PedidoResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido no encontrado"));
     }
@@ -52,7 +50,6 @@ public class PedidoController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PedidoResponse crear(@Valid @RequestBody PedidoRequest request, @AuthenticationPrincipal Jwt jwt) {
-        // El servicio guarda el pedido y publica el evento; el controlador no conoce RabbitMQ.
         return PedidoResponse.from(pedidoService.crear(request, jwt.getSubject()));
     }
 
@@ -63,5 +60,9 @@ public class PedidoController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido no encontrado");
         }
         repository.deleteById(id);
+    }
+
+    private static boolean esAdmin(Authentication auth) {
+        return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
     }
 }

@@ -72,11 +72,14 @@ class PedidoSecurityTest {
 
     @Test
     void conScopeRead_listaPedidos200() throws Exception {
+        repository.deleteAll();
+        repository.save(new Pedido(Pedido.ESTADO_PENDIENTE, "Notebook", 1, "user", LocalDateTime.now()));
+        repository.save(new Pedido(Pedido.ESTADO_PENDIENTE, "Mouse", 1, "otra-persona", LocalDateTime.now()));
         mvc.perform(get("/api/pedidos").with(jwt().authorities(READ)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].estado").exists())
-                .andExpect(jsonPath("$[0].producto").exists());
+                .andExpect(jsonPath("$[0].producto").value("Notebook"));
     }
 
     @Test
